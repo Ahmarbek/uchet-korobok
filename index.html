@@ -102,6 +102,10 @@ form{display:grid;gap:16px;padding:26px}form h2{font-size:27px}
 #toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;display:flex;gap:18px;align-items:center;width:max-content;max-width:calc(100% - 32px);padding:6px 20px;min-height:52px;border-radius:12px;background:var(--ink);color:#fff;z-index:5}
 #toast button{border:0;background:none;color:inherit;font-weight:600;text-decoration:underline;min-height:44px}
 
+.out{margin-left:auto;min-height:44px;padding:8px 0;border:0;background:none;color:#fff;font-weight:500;text-decoration:underline;text-underline-offset:3px}
+#lock{max-width:400px;margin:4vh auto 0}#lock form{padding:0}.see{display:flex;align-items:center;gap:10px;min-height:44px}
+.see input{-webkit-appearance:auto;appearance:auto;width:20px;height:20px;min-height:0;margin:0;accent-color:var(--blue)}
+
 @media(max-width:760px){
 body{font-size:15px;padding-bottom:calc(60px + env(safe-area-inset-bottom))}main{padding:16px 16px 28px}
 header>div{padding:8px 16px}header h1{font-size:18px}header img{width:28px;height:28px}
@@ -138,9 +142,14 @@ form{gap:12px;padding:18px 16px calc(16px + env(safe-area-inset-bottom))}form h2
 </head>
 <body>
 <header><div><h1><img src="logo.svg" alt="" width="32" height="32">BoxCount</h1>
-<nav aria-label="Разделы"><a href="#boxes">Коробки</a><a href="#materials">Расходники</a><a href="#journal">Журнал</a></nav></div></header>
+<nav aria-label="Разделы"><a href="#boxes">Коробки</a><a href="#materials">Расходники</a><a href="#journal">Журнал</a></nav><button id="out" class="out" data-do="logout">Выйти</button></div></header>
 <div id="note" role="status" hidden></div>
 <main>
+<section id="lock" hidden><form id="enter" novalidate><h2 id="lockh"></h2><p id="lockp" class="soft"></p>
+<label for="pw">Пароль<input id="pw" name="password" type="password" maxlength="200" autocomplete="current-password"></label>
+<label for="pw2" id="pw2l">Пароль ещё раз<input id="pw2" name="password2" type="password" maxlength="200" autocomplete="new-password"></label>
+<label for="see" class="see"><input id="see" type="checkbox">Показать пароль</label>
+<p id="lockerr" class="bad" role="alert" hidden></p><button class="btn main" type="submit" id="lockgo"></button></form></section>
 <section id="boxes">
 <div class="head"><h2>Коробки</h2><input id="find" type="search" aria-label="Найти фирму или коробку" placeholder="Найти фирму или коробку…" autocomplete="off"><button class="btn main" data-do="new-box">Новая коробка</button></div>
 <div class="cols" aria-hidden="true"><span>Фирма</span><span>Напечатано</span><span>Сделано</span><span>Осталось</span><i></i></div>
@@ -164,21 +173,52 @@ let S={boxes:{},mats:{},moves:{}},ready=false,need='',F=null,timer;
 
 /* Общая база. Приложение открывают и с GitHub Pages, и с самого сервера */
 const API=/\.github\.io$/.test(location.hostname)?'https://boxcount.higgsfield.app':'';
-const CACHE='boxcount-shared-v1',OLD='korobki-v1',MOVED='boxcount-moved-v1',EVERY=10000;
-let rev=0,trouble='',turn=0,busy=0,waiting;
+const CACHE='boxcount-shared-v1',OLD='korobki-v1',MOVED='boxcount-moved-v1',KEY='boxcount-key-v1',EVERY=10000;
+let rev=0,trouble='',turn=0,busy=0,waiting,key='',locked='';
 const keepCopy=()=>{try{localStorage.setItem(CACHE,JSON.stringify({rev,S}))}catch{}};
 async function call(path,body){
-  const stop=new AbortController(),t=setTimeout(()=>stop.abort(),20000);
+  const stop=new AbortController(),t=setTimeout(()=>stop.abort(),20000),mine=key;
   try{
-    const a=await fetch(API+path,{cache:'no-store',signal:stop.signal,...(body&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})});
-    if(!a.ok)throw Object.assign(new Error('http '+a.status),{status:a.status});
+    const a=await fetch(API+path,{cache:'no-store',signal:stop.signal,headers:{...(mine&&{authorization:'Bearer '+mine}),...(body&&{'content-type':'application/json'})},...(body&&{method:'POST',body:JSON.stringify(body)})});
+    if(!a.ok){
+      const e=await a.json().catch(()=>({}));
+      if(a.status===401&&mine===key)lock(e.setup?'setup':'login');
+      throw Object.assign(new Error('http '+a.status),{status:a.status});
+    }
     return await a.json();
   }finally{clearTimeout(t)}
 }
+/* Вход. Пароль проверяет сервер, на устройстве лежит только ключ */
+function lock(mode){
+  turn++;clearTimeout(waiting);key='';S={boxes:{},mats:{},moves:{}};rev=0;ready=false;trouble='';locked=mode;
+  try{localStorage.removeItem(KEY);localStorage.removeItem(CACHE)}catch{}
+  if($('dlg').open)$('dlg').close();
+  const first=mode==='setup';
+  $('lockh').textContent=first?'Придумайте пароль':'Вход';
+  $('lockp').textContent=first?'Один пароль на всех, кто ведёт учёт. Не меньше 8 символов. Запишите его: без него записи не открыть.':'Введите общий пароль. На этом устройстве он понадобится один раз.';
+  $('pw2l').hidden=!first;$('pw').autocomplete=first?'new-password':'current-password';$('lockgo').textContent=first?'Сохранить пароль':'Войти';
+  $('lockerr').hidden=$('toast').hidden=true;draw();
+}
+async function enter(e){
+  e.preventDefault();const first=locked==='setup',p=$('pw').value,bad=(t,f='pw')=>{$('lockerr').textContent=t;$('lockerr').hidden=false;$(f).focus()};
+  if(!p)return bad('Введите пароль.');
+  if(first&&p.length<8)return bad('Слишком короткий. Нужно не меньше 8 символов.');
+  if(first&&p!==$('pw2').value)return bad('Пароли не совпадают. Введите ещё раз.','pw2');
+  $('lockgo').disabled=true;
+  try{
+    const a=await call(first?'/api/setup':'/api/login',{password:p});
+    key=a.token;locked='';try{localStorage.setItem(KEY,key)}catch{}
+    $('enter').reset();$('pw').type=$('pw2').type='password';draw();pull();
+  }catch(x){
+    if(x.status===409){lock('login');bad('Пароль уже задан. Введите его.')}
+    else if(x.status!==401)bad(x.status===403?'Неверный пароль. Попробуйте ещё раз.':x.status===429?'Слишком много попыток. Подождите 15 минут.':'Не получилось войти. Проверьте интернет.');
+  }finally{$('lockgo').disabled=false}
+}
+async function logout(){try{await call('/api/logout',{})}catch{}lock('login')}
 const apply=ops=>{for(const [c,id,d] of ops)if(d)S[c][id]=d;else delete S[c][id]};
 // Ответ, запрошенный до нашей записи, может быть старым: turn его отбрасывает
 async function pull(){
-  clearTimeout(waiting);
+  clearTimeout(waiting);if(locked)return;
   if(!busy){
     const my=++turn;
     try{
@@ -200,10 +240,10 @@ async function pull(){
 async function commit(ops,onlyNew){
   busy++;turn++;
   try{await call('/api/save',{ops,onlyNew});if(!onlyNew)apply(ops)}finally{busy--;turn++;pull()}
-  keepCopy();draw();
+  if(locked)return;keepCopy();draw();
 }
 const put=(c,id,data)=>commit([[c,id,data]]),del=(c,id)=>commit([[c,id,null]]);
-const why=e=>e?.status===400||e?.status===413?'Не сохранилось: слишком длинный текст или слишком большое число.':'Не сохранилось. Проверьте интернет и попробуйте ещё раз.';
+const why=e=>e?.status===401?'Нужно войти заново.':e?.status===400||e?.status===413?'Не сохранилось: слишком длинный текст или слишком большое число.':'Не сохранилось. Проверьте интернет и попробуйте ещё раз.';
 
 /* Записи, сделанные на этом телефоне до общей базы */
 function oldOps(){
@@ -405,20 +445,26 @@ function note(){
   const t=trouble||(old?'На этом телефоне есть записи, которых нет в общей базе.':'');
   $('note').hidden=!t;$('note').innerHTML=t?`<span>${esc(t)}</span>${old?'<button class="link" data-do="move">Перенести</button>':''}`:'';
 }
-const draw0=draw;draw=function(){draw0();note()};
+const draw0=draw;draw=function(){
+  const l=!!locked;$('lock').hidden=!l;$('out').hidden=l||!key;document.querySelector('nav').hidden=l;
+  if(l){$('boxes').hidden=$('page').hidden=$('note').hidden=true;return}
+  draw0();note()};
 
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-do]');if(!b)return;const {id,box,qty}=b.dataset;
   ({'new-box':()=>openForm('box'),'new-mat':()=>openForm('mat'),'edit-box':()=>openForm('box',id,S.boxes[id]),'edit-mat':()=>openForm('mat',id,S.mats[id]),
   'edit-move':()=>openForm(S.moves[id].kind,id,S.moves[id]),work:()=>openForm('work',null,{ref:id,print:qty}),in:()=>openForm('in',null,{ref:id}),
-  use:()=>openForm('use',null,{ref:id,box}),close:()=>$('dlg').close(),delete:remove,move:moveOld})[b.dataset.do]?.();
+  use:()=>openForm('use',null,{ref:id,box}),close:()=>$('dlg').close(),delete:remove,move:moveOld,logout:()=>ask('Выйти?','Чтобы открыть записи на этом устройстве снова, понадобится пароль.','Выйти',logout)})[b.dataset.do]?.();
 });
+$('enter').addEventListener('submit',enter);
+$('see').addEventListener('change',e=>{$('pw').type=$('pw2').type=e.target.checked?'text':'password'});
 $('form').addEventListener('submit',e=>F?submit(e):e.preventDefault());
 $('form').addEventListener('input',e=>{if(e.target.name==='date'&&F)F.dated=true;preview()});
 $('dlg').addEventListener('close',()=>{F=null});
 document.addEventListener('input',e=>{if(e.target.id==='need'){need=e.target.value;calcNeed()}if(e.target.id==='find')draw()});
 addEventListener('hashchange',()=>{need='';draw();scrollTo(0,0)});
-try{const a=JSON.parse(localStorage.getItem(CACHE));if(a?.S?.moves){S=a.S;rev=a.rev;ready=true}}catch{}
+try{key=localStorage.getItem(KEY)||''}catch{}
+if(key)try{const a=JSON.parse(localStorage.getItem(CACHE));if(a?.S?.moves){S=a.S;rev=a.rev;ready=true}}catch{}
 draw();pull();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
 for(const e of ['online','pageshow'])addEventListener(e,()=>pull());

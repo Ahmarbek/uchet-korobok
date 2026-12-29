@@ -1,4 +1,5 @@
 // API общей базы BoxCount. GET /api/state?since=N отдаёт изменения, POST /api/save пишет пачку целиком.
+// Оба требуют входа. POST /api/setup один раз задаёт общий пароль, /api/login выдаёт ключ устройства, /api/logout его отзывает.
 import type { D1Database } from "@cloudflare/workers-types";
 
 const ORIGINS = ["https://ahmarbek.github.io"];
@@ -54,16 +55,100 @@ function reply(request: Request, body: unknown, status = 200): Response {
   if (origin && ORIGINS.includes(origin)) {
     headers.set("access-control-allow-origin", origin);
     headers.set("access-control-allow-methods", "GET, POST");
-    headers.set("access-control-allow-headers", "content-type");
+    headers.set("access-control-allow-headers", "content-type, authorization");
     headers.set("access-control-max-age", "86400");
   }
   return new Response(status === 204 ? null : JSON.stringify(body), { status, headers });
+}
+
+const hex = (b: ArrayBuffer | Uint8Array) =>
+  Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+const randomHex = (n: number) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha256 = async (t: string) => hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)));
+
+async function hashPassword(password: string, salt: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(password.normalize("NFKC")), "PBKDF2", false, ["deriveBits"]);
+  // 100 000 это предел Cloudflare Workers
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 100_000 }, key, 256));
+}
+
+function sameHash(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+const WINDOW = 15 * 60_000;
+// Попытка считается до проверки пароля, поэтому параллельные запросы лимит не обходят
+async function tooMany(db: D1Database, key: string, max: number): Promise<boolean> {
+  const now = Date.now();
+  const row = await db.prepare(
+    "INSERT INTO tries (k, n, since) VALUES (?1, 1, ?2) ON CONFLICT (k) DO UPDATE SET n = CASE WHEN since < ?3 THEN 1 ELSE n + 1 END, since = CASE WHEN since < ?3 THEN ?2 ELSE since END RETURNING n",
+  ).bind(key, now, now - WINDOW).first<{ n: number }>();
+  return (row?.n ?? 0) > max;
+}
+
+async function newSession(db: D1Database): Promise<string> {
+  const token = randomHex(32);
+  await db.prepare("INSERT INTO sessions (token) VALUES (?1)").bind(await sha256(token)).run();
+  return token;
+}
+
+const bearer = (request: Request) => /^Bearer ([0-9a-f]{64})$/.exec(request.headers.get("authorization") ?? "")?.[1];
+
+async function auth(request: Request, db: D1Database, path: string, ownOrigin: string): Promise<Response> {
+  const origin = request.headers.get("origin");
+  if (origin && origin !== ownOrigin && !ORIGINS.includes(origin)) return reply(request, { error: "origin" }, 403);
+  if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(request, { error: "type" }, 415);
+  if (path === "/api/logout") {
+    const token = bearer(request);
+    if (token) await db.prepare("DELETE FROM sessions WHERE token = ?1").bind(await sha256(token)).run();
+    return reply(request, { ok: true });
+  }
+  const text = await request.text();
+  let password: unknown;
+  try {
+    password = text.length <= 2000 ? JSON.parse(text)?.password : null;
+  } catch {
+    return reply(request, { error: "json" }, 400);
+  }
+  if (typeof password !== "string" || password.length > 200) return reply(request, { error: "invalid" }, 400);
+  const saved = await db.prepare("SELECT salt, hash FROM auth WHERE id = 1").first<{ salt: string; hash: string }>();
+
+  if (path === "/api/setup") {
+    if (saved) return reply(request, { error: "taken" }, 409);
+    if (password.length < 8) return reply(request, { error: "short" }, 400);
+    const salt = randomHex(16);
+    const done = await db.prepare("INSERT INTO auth (id, salt, hash) VALUES (1, ?1, ?2) ON CONFLICT (id) DO NOTHING RETURNING id")
+      .bind(salt, await hashPassword(password, salt)).first();
+    return done ? reply(request, { token: await newSession(db) }) : reply(request, { error: "taken" }, 409);
+  }
+
+  if (!saved) return reply(request, { error: "login", setup: true }, 401);
+  const ip = "ip:" + (request.headers.get("cf-connecting-ip") ?? "unknown");
+  if ((await tooMany(db, ip, 10)) || (await tooMany(db, "all", 200))) return reply(request, { error: "wait" }, 429);
+  if (!sameHash(await hashPassword(password, saved.salt), saved.hash)) return reply(request, { error: "wrong" }, 403);
+  await db.prepare("DELETE FROM tries WHERE k = ?1").bind(ip).run();
+  return reply(request, { token: await newSession(db) });
 }
 
 export async function boxcountApi(request: Request, db: D1Database | undefined): Promise<Response> {
   const url = new URL(request.url);
   if (request.method === "OPTIONS") return reply(request, null, 204);
   if (!db) return reply(request, { error: "no_db" }, 503);
+
+  if (request.method === "POST" && ["/api/setup", "/api/login", "/api/logout"].includes(url.pathname)) {
+    return auth(request, db, url.pathname, url.origin);
+  }
+
+  const token = bearer(request);
+  const known = token && (await db.prepare("SELECT 1 FROM sessions WHERE token = ?1").bind(await sha256(token)).first());
+  if (!known) {
+    const has = await db.prepare("SELECT 1 FROM auth WHERE id = 1").first();
+    return reply(request, { error: "login", setup: !has }, 401);
+  }
 
   if (url.pathname === "/api/state" && request.method === "GET") {
     const n = Number(url.searchParams.get("since"));
