@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Учёт коробок</title>
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Коробки">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1b49d1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap">
+<style>
+/* Синий: напечатано. Зелёный: сделано. Оранжевый: осталось. */
+:root{--bg:#fff;--ink:#14171f;--soft:#5b6270;--line:#e1e3e8;--fill:#f5f5f6;--blue:#1b49d1;--bluebg:#e9eefd;--green:#08734a;--greenbg:#e2f5ec;--orange:#a84300;--orangebg:#ffb657;--red:#c0261f}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;color-scheme:light;background:var(--bg);color:var(--ink);font:16px/1.5 Onest,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}
+h1,h2{line-height:1.12;text-wrap:balance;overflow-wrap:anywhere;letter-spacing:-.02em}
+h2{font-size:34px;font-weight:700}h3{font-size:19px;font-weight:700}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}.soft{color:var(--soft)}.bad{color:var(--red)!important}
+.p{color:var(--blue)}.m{color:var(--green)}.l{color:var(--orange)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+header{background:var(--blue);color:#fff}
+header>div{display:flex;align-items:center;gap:32px;max-width:1120px;margin:auto;padding:12px 24px}
+header h1{font-size:21px;font-weight:700}
+header :focus-visible{outline-color:#fff}
+nav{display:flex;gap:4px}
+nav a{padding:10px 16px;min-height:44px;border-radius:22px;color:#fff;text-decoration:none;font-weight:500}
+nav a:hover{background:#ffffff26}nav a[aria-current]{background:#fff;color:var(--blue)}
+#note{background:var(--fill);font-size:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px;align-items:center;padding:4px 24px;min-height:44px}
+main{max-width:1120px;margin:auto;padding:32px 24px 64px}
+
+.btn{min-height:46px;padding:10px 20px;border:1px solid #c9ccd4;border-radius:10px;background:var(--bg);font-weight:600;transition:transform .12s ease-out,background-color .12s}
+.btn:hover{background:var(--fill)}.btn:active{transform:scale(.97)}
+.main{background:var(--blue);border-color:var(--blue);color:#fff}.main:hover{background:#143aab}
+.link{border:0;background:none;padding:8px 0;min-height:44px;color:var(--blue);font-weight:500;text-decoration:underline;text-underline-offset:3px}
+input,select{width:100%;min-height:48px;padding:10px 14px;border:1px solid #858b98;border-radius:10px;background:#fff;font-size:16px}
+label{display:grid;gap:6px;font-size:15px;font-weight:500}
+
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:22px}
+.head h2{flex:1 0 auto}.head input{width:300px}
+.ico{display:block;width:52px;height:52px;flex:none}
+.cols,.box{display:grid;grid-template-columns:52px minmax(0,1.6fr) repeat(3,minmax(0,1fr)) auto;gap:18px;align-items:center}
+.cols{padding:0 0 10px;font-size:14px;color:var(--soft);text-align:right}
+.cols span:first-child{grid-column:1/3;text-align:left}.cols i{width:118px}
+.box{position:relative;padding:16px 0;border-top:1px solid var(--line)}
+.box:hover{background:linear-gradient(var(--fill),var(--fill)) center/calc(100% + 32px) 100% no-repeat;box-shadow:-16px 0 var(--fill),16px 0 var(--fill)}
+.box a{color:inherit;text-decoration:none;font-weight:700;font-size:18px;overflow-wrap:anywhere}
+.box a::after{content:"";position:absolute;inset:0}
+.box small{display:block;font-size:14px;color:var(--soft)}
+.box dl{display:contents}.box dd{font-size:22px;font-weight:700;text-align:right}
+.box dt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.box .btn{position:relative;z-index:1;width:118px;padding-inline:8px}
+.left{display:inline-block;padding:2px 12px;border-radius:8px;background:var(--orangebg);color:var(--ink)}
+.left.zero{background:var(--fill);color:var(--soft)}.left.bad{background:#fde7e5}
+.empty{display:grid;gap:14px;justify-items:start;padding:36px 0;border-top:1px solid var(--line)}
+
+.back{display:inline-block;padding:8px 0;color:var(--blue);font-weight:500}
+.who{display:flex;align-items:center;gap:18px;margin:8px 0 22px;flex-wrap:wrap}
+.who .ico{width:84px;height:84px}.who>div{flex:1 1 200px}.who h2{font-size:38px}
+.stats{display:grid;grid-template-columns:1fr 1fr 1.35fr;border-radius:16px;overflow:hidden}
+.stats div{padding:18px 22px 20px}
+.stats dt{font-weight:600}.stats dd{font-size:clamp(28px,5vw,50px);font-weight:800;line-height:1.1;letter-spacing:-.03em}
+.stats .num,.box .num,.mat strong{font-variant-numeric:normal}
+.sp{background:var(--bluebg);color:var(--blue)}.sm{background:var(--greenbg);color:var(--green)}.sl{background:var(--orangebg);color:var(--ink)}
+.acts{display:flex;gap:10px;margin:18px 0 38px}.acts .main{min-width:220px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:44px;align-items:start}
+.split aside{display:grid;gap:32px}
+.again{display:grid;gap:14px;padding:20px;border-radius:16px;background:var(--fill)}.again .btn{margin-top:10px;width:100%}
+
+.tab{margin-top:12px}
+.tr{display:grid;grid-template-columns:1.1fr 1.2fr 1fr .8fr 1.1fr;gap:2px 10px;width:100%;padding:12px 0;border:0;border-top:1px solid var(--line);background:none;text-align:right;align-items:baseline}
+.tr>:first-child{text-align:left}.tr small{grid-column:1/-1;text-align:left;color:var(--soft);font-size:14px;overflow-wrap:anywhere}
+.th{border:0;padding:0 0 8px;font-size:14px;color:var(--soft)}
+button.tr{font-weight:600}button.tr:hover{background:var(--fill)}button.tr>:first-child{font-weight:500}
+.log li{border-top:1px solid var(--line)}
+.log button,.pair{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;width:100%;padding:12px 0;border:0;background:none;text-align:left}
+.log button:hover{background:var(--fill)}.log b{font-weight:600;overflow-wrap:anywhere}.log strong{font-weight:600}
+.log small{grid-column:1/-1;font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+.day{padding:28px 0 10px}
+.mat{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px 24px;padding:20px 0;border-top:1px solid var(--line);align-items:center}
+.mat strong{font-size:26px;font-weight:700;text-align:right}
+.mat .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.meter{height:8px;border-radius:4px;background:var(--line);overflow:hidden;max-width:360px;margin-top:8px}.meter i{display:block;height:100%;background:#f08a1c}
+
+dialog{width:min(480px,100%);max-height:94dvh;padding:0;border:0;border-radius:18px;background:#fff;color:var(--ink);overscroll-behavior:contain}
+dialog::backdrop{background:rgb(20 23 31/.5)}
+form{display:grid;gap:16px;padding:26px}form h2{font-size:27px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+.big input{min-height:64px;font-size:28px;font-weight:700;border-width:2px}
+.big .p input{border-color:var(--blue)}.big .m input{border-color:var(--green)}
+#sum{padding:12px 16px;background:var(--orangebg);border-radius:10px;font-weight:600}#sum.bad{background:#fde7e5}
+#err{color:var(--red);font-weight:500}
+.end{display:flex;gap:10px;flex-wrap:wrap}.end .main{flex:1}
+#toast{position:fixed;left:50%;bottom:24px;translate:-50% 0;display:flex;gap:18px;align-items:center;width:max-content;max-width:calc(100% - 32px);padding:6px 20px;min-height:52px;border-radius:12px;background:var(--ink);color:#fff;z-index:5}
+#toast button{border:0;background:none;color:inherit;font-weight:600;text-decoration:underline;min-height:44px}
+
+@media(max-width:760px){
+body{padding-bottom:72px}main{padding:20px 16px 32px}
+header>div{padding:12px 16px}header h1{font-size:19px}
+nav{position:fixed;inset:auto 0 0;z-index:3;background:#fff;border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+nav a{flex:1;text-align:center;padding-inline:4px;color:var(--soft)}nav a:hover{background:var(--fill)}nav a[aria-current]{background:var(--bluebg)}
+#toast{bottom:84px}#note{padding:8px 16px 0;justify-content:start}
+h2{font-size:29px}.head input{width:100%;order:3}
+.cols{display:none}
+.box{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;padding:18px 0}
+.box .ico{position:absolute;top:18px;left:0;width:46px;height:46px}.box .name{grid-column:1/-1;padding-left:60px;min-height:46px}
+.box dl{display:grid;grid-column:1/-1;grid-template-columns:subgrid}
+.box dl div{display:grid;gap:2px}.box dt{position:static;width:auto;height:auto;clip-path:none;font-size:14px;color:var(--soft)}
+.box dd{text-align:left}.left{margin-left:-1px;padding-inline:8px}
+.box .btn{grid-column:1/-1;width:100%}
+.who{margin:4px 0 16px;gap:14px}.who .ico{width:60px;height:60px}.who h2{font-size:29px}.who>div{flex-basis:150px}
+.stats{grid-template-columns:1fr 1fr}.stats div{padding:14px 16px}.stats .sl{grid-column:1/-1}.stats .sl dd{font-size:46px}
+.acts{margin:14px 0 30px}.acts .main{min-width:0;flex:1}
+.split{grid-template-columns:minmax(0,1fr);gap:32px}.split aside{order:-1}
+.log button{grid-template-columns:minmax(0,1fr)}.mat .btn{padding-inline:14px}
+.tr{gap:2px 6px}.th{font-size:13px}button.tr{font-size:15px}
+.mat{grid-template-columns:minmax(0,1fr) auto}.mat .row{grid-column:1/-1}
+dialog{margin:auto 0 0;max-width:100%;width:100%;border-radius:18px 18px 0 0}form{padding:22px 16px calc(20px + env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div><h1>Учёт коробок</h1>
+<nav aria-label="Разделы"><a href="#boxes">Коробки</a><a href="#materials">Расходники</a><a href="#journal">Журнал</a></nav></div></header>
+<div id="note" role="status" hidden></div>
+<main>
+<section id="boxes">
+<div class="head"><h2>Коробки</h2><input id="find" type="search" aria-label="Найти фирму или коробку" placeholder="Найти фирму или коробку…" autocomplete="off"><button class="btn main" data-do="new-box">Новая коробка</button></div>
+<div class="cols" aria-hidden="true"><span>Фирма</span><span>Напечатано</span><span>Сделано</span><span>Осталось</span><i></i></div>
+<ul id="list"></ul>
+</section>
+<section id="page" hidden></section>
+</main>
+<dialog id="dlg" aria-labelledby="dlgh"><form id="form" novalidate></form></dialog>
+<div id="toast" role="status" hidden></div>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=n=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(n);
+const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+const day=s=>{const [y,m,d]=String(s).split('-').map(Number);const t=new Date(y,m-1,d);return isNaN(t)?'Без даты':new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',...(y!==new Date().getFullYear()&&{year:'numeric'})}).format(t)};
+const N=x=>Number(x)||0;
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+
+// Примеры только для просмотра без общей базы
+const SAMPLE={boxes:{b1:{firm:'Камрай',name:'Коробка большая',size:'40×30×20 см'},b2:{firm:'Ак-Нан',name:'Под торт',size:'30×30×15 см'},b3:{firm:'Обувь Сити',name:'Обувная',size:'33×20×12 см'}},
+mats:{m1:{name:'Картон',unit:'листов'},m2:{name:'Краска чёрная',unit:'кг'},m3:{name:'Клей',unit:'кг'}},
+moves:{s0:{kind:'work',ref:'b1',print:3000,make:2940,bad:60,date:'2026-11-17',at:0},s2:{kind:'in',ref:'m1',qty:12000,sum:96000,date:'2026-12-02',at:2},s3:{kind:'in',ref:'m2',qty:40,sum:18000,date:'2026-12-02',at:3},s4:{kind:'in',ref:'m3',qty:60,sum:9000,date:'2026-12-02',at:4},s5:{kind:'work',ref:'b1',print:5000,make:3600,bad:120,date:'2026-12-12',at:5},s6:{kind:'use',ref:'m1',qty:5000,box:'b1',date:'2026-12-12',at:6},s7:{kind:'use',ref:'m2',qty:6.5,box:'b1',date:'2026-12-12',at:7},s9:{kind:'use',ref:'m3',qty:14,box:'b1',date:'2026-12-12',at:9},s10:{kind:'work',ref:'b2',print:2000,make:1975,bad:25,date:'2026-12-21',at:10},s11:{kind:'use',ref:'m1',qty:2000,box:'b2',date:'2026-12-21',at:11},s13:{kind:'work',ref:'b3',print:4000,make:1500,bad:40,date:'2026-12-28',at:13},s14:{kind:'use',ref:'m1',qty:4000,box:'b3',date:'2026-12-28',at:14}}};
+for(const c in SAMPLE)for(const i in SAMPLE[c])SAMPLE[c][i].sample=true;
+
+let S={boxes:{},mats:{},moves:{}},db=null,ready=false,need='',F=null,timer;
+const KEY='korobki-v1';
+
+/* Хранение */
+const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch{return false}};
+async function put(c,id,data){
+  if(db)await db.doc(c+'/'+id).set(data);
+  else{S[c][id]=data;if(!saveLocal())say('Браузер не даёт сохранять данные. Записи пропадут после закрытия.');draw()}
+}
+async function del(c,id){
+  if(db)await db.doc(c+'/'+id).delete();
+  else{delete S[c][id];saveLocal();draw()}
+}
+const why=e=>e?.code==='invalid_argument'?'Нет права записывать. Попросите владельца дать доступ «Редактор».':e?.code==='quota_exceeded'?'База заполнена. Удалите старые записи.':'Не сохранилось. Проверьте интернет и попробуйте ещё раз.';
+
+/* Расчёты */
+// Старые записи «print» и «make» читаются как общая запись «work»
+const norm=m=>m.kind==='print'?{...m,kind:'work',print:N(m.qty),make:0,bad:0}:m.kind==='make'?{...m,kind:'work',print:0,make:N(m.qty),bad:N(m.bad)}:m;
+const moves=()=>Object.entries(S.moves).map(([id,m])=>({...norm(m),id})).sort((a,b)=>String(b.date).localeCompare(String(a.date))||N(b.at)-N(a.at));
+function boxCalc(id,skip){
+  const r={print:0,make:0,bad:0,left:0,last:null,mats:{},rows:[]};
+  for(const m of moves().reverse()){
+    if(m.id===skip)continue;
+    if(m.ref===id&&m.kind==='work'){r.print+=N(m.print);r.make+=N(m.make);r.bad+=N(m.bad);r.left=r.print-r.make-r.bad;r.last=m;r.rows.unshift({...m,left:r.left})}
+    if(m.kind==='use'&&m.box===id)r.mats[m.ref]=N(r.mats[m.ref])+N(m.qty);
+  }
+  return r;
+}
+function matCalc(id,skip){
+  let got=0,used=0;
+  for(const [i,m] of Object.entries(S.moves))if(i!==skip&&m.ref===id){if(m.kind==='in')got+=N(m.qty);if(m.kind==='use')used+=N(m.qty)}
+  return {got,used,left:Math.round((got-used)*100)/100};
+}
+const title=b=>b?(b.firm+(b.name?', '+b.name:'')):'Удалённая коробка';
+const HUE=['#d79a55','#e2603a','#2f86c9','#2fa173','#8b63c7','#e3ac18'];
+const ico=id=>{const h=HUE[[...String(id)].reduce((a,c)=>a*31+c.charCodeAt(0)>>>0,0)%HUE.length];return `<svg class="ico" viewBox="0 0 52 52" aria-hidden="true"><path fill="${h}" d="M26 4 48 14 26 24 4 14Z"/><path fill="${h}" d="M4 14 26 24V49L4 38Z"/><path fill="#000" opacity=".16" d="M4 14 26 24V49L4 38Z"/><path fill="${h}" d="M48 14 26 24V49L48 38Z"/><path fill="#000" opacity=".32" d="M48 14 26 24V49L48 38Z"/><path fill="#fff" opacity=".6" d="M12.500 10.100 34.500 20.100V27L39.500 24.700V17.900L17.500 7.900Z"/></svg>`};
+const leftTag=n=>`<span class="left num ${n<0?'bad':n?'':'zero'}">${fmt(n)}</span>`;
+
+/* Экран */
+const route=()=>location.hash.slice(1)||'boxes';
+function draw(){
+  const f=document.activeElement,fid=f?.id,sel=fid==='need'?[f.selectionStart,f.selectionEnd]:null;
+  const r=route(),tab=r==='materials'||r==='journal'?r:'boxes';
+  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  const one=r.startsWith('box-')&&S.boxes[r.slice(4)]?r.slice(4):'';$('boxes').hidden=tab!=='boxes'||!!one;$('page').hidden=!$('boxes').hidden;
+  if(!ready){$('list').innerHTML='<li class="empty soft">Загружаю записи…</li>';$('page').innerHTML='<p class="soft">Загружаю записи…</p>';return}
+  if(one)drawOne(one);else if(tab==='boxes')drawBoxes();else if(tab==='materials')drawMats();else drawJournal();
+  if(sel&&$('need')){$('need').focus();$('need').setSelectionRange(...sel)}
+}
+function drawBoxes(){
+  const all=Object.entries(S.boxes).map(([id,b])=>({id,...b,c:boxCalc(id)}));
+  const recent=b=>b.c.last?.date||'9';
+  all.sort((a,b)=>recent(b).localeCompare(recent(a))||title(a).localeCompare(title(b),'ru'));
+  const q=$('find').value.trim().toLowerCase(),shown=all.filter(b=>(title(b)+' '+(b.size||'')).toLowerCase().includes(q));
+  $('list').innerHTML=shown.map(b=>`<li class="box">${ico(b.id)}<div class="name"><a href="#box-${esc(b.id)}">${esc(b.firm)}</a><small>${esc([b.name,b.size].filter(Boolean).join(', '))}</small></div>
+<dl><div><dt>Напечатано</dt><dd class="num p">${fmt(b.c.print)}</dd></div><div><dt>Сделано</dt><dd class="num m">${fmt(b.c.make)}</dd></div><div><dt>Осталось</dt><dd>${leftTag(b.c.left)}</dd></div></dl>
+<button class="btn" data-do="work" data-id="${esc(b.id)}" aria-label="Записать: ${esc(title(b))}">Записать</button></li>`).join('')
+    ||`<li class="empty">${q?'Ничего не нашлось. Проверьте название или добавьте новую коробку.':'Коробок пока нет. Нажмите «Новая коробка» и впишите фирму, сколько напечатано и сколько сделано.'}</li>`;
+}
+function drawOne(id){
+  const b=S.boxes[id],c=boxCalc(id),used=Object.entries(c.mats),k=esc(id);
+  $('page').innerHTML=`<a class="back" href="#boxes">Все коробки</a>
+<div class="who">${ico(id)}<div><h2>${esc(b.firm)}</h2><p class="soft">${esc([b.name,b.size].filter(Boolean).join(', '))}</p></div><button class="link" data-do="edit-box" data-id="${k}">Изменить</button></div>
+<dl class="stats"><div class="sp"><dt>Напечатано</dt><dd class="num">${fmt(c.print)}</dd></div><div class="sm"><dt>Сделано</dt><dd class="num">${fmt(c.make)}</dd>${c.bad?`<dd style="font:500 14px/1.4 inherit;letter-spacing:0;font-size:14px;font-weight:500">и ${fmt(c.bad)} в брак</dd>`:''}</div><div class="sl"><dt>${c.left<0?'Не сходится':'Осталось с прошлого раза'}</dt><dd class="num">${fmt(c.left)}</dd><dd style="letter-spacing:0;font-size:14px;font-weight:500">${c.left<0?'Сделано больше, чем напечатано. Проверьте записи.':c.left?'Напечатано, но ещё не сделано':'Всё напечатанное сделано'}</dd></div></dl>
+<div class="acts"><button class="btn main" data-do="work" data-id="${k}">Записать</button><button class="btn" data-do="use" data-box="${k}">Добавить расход</button></div>
+<div class="split"><section><h3>Записи</h3>${c.rows.length?`<div class="tab"><div class="tr th" aria-hidden="true"><span>Дата</span><span>Напечатано</span><span>Сделано</span><span>Брак</span><span>Осталось</span></div>${c.rows.map(m=>`<button class="tr num" data-do="edit-move" data-id="${esc(m.id)}"><span>${esc(short(m.date))}</span><span class="p"><span class="vh">напечатано </span>${m.print?fmt(N(m.print)):'0'}</span><span class="m"><span class="vh">сделано </span>${fmt(N(m.make))}</span><span><span class="vh">брак </span>${fmt(N(m.bad))}</span><span class="${m.left<0?'bad':'l'}"><span class="vh">осталось </span>${fmt(m.left)}</span>${m.note?`<small style="white-space:normal">${esc(m.note)}</small>`:''}</button>`).join('')}</div><p class="soft" style="font-size:14px;margin-top:10px">Нажмите на строку, чтобы исправить.</p>`:'<p class="soft">Записей пока нет.</p>'}</section>
+<aside><section class="again"><h3>Делаем ещё раз</h3><label for="need">Сколько коробок нужно<input id="need" inputmode="numeric" autocomplete="off" placeholder="Например, 5 000…" value="${esc(need)}"></label><div id="ans" data-id="${k}" aria-live="polite"></div></section>
+${used.length?`<section><h3 style="margin-bottom:10px">Ушло расходников</h3><ul class="log">${used.map(([i,q])=>`<li class="pair"><span>${esc(S.mats[i]?.name||'Удалённый расходник')}</span><strong class="num">${fmt(q)} ${esc(S.mats[i]?.unit)}</strong></li>`).join('')}</ul></section>`:''}</aside></div>`;
+  calcNeed();
+}
+const short=s=>{const [y,m,d]=String(s).split('-').map(Number),t=new Date(y,m-1,d);return isNaN(t)?'':new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',...(y!==new Date().getFullYear()&&{year:'2-digit'})}).format(t)};
+const num=s=>{const t=String(s).replace(/[\s\u00a0\u202f]/g,'').replace(',','.');return /^\d+(\.\d+)?$/.test(t)?Number(t):NaN};
+function calcNeed(){
+  const o=$('ans');if(!o)return;const id=o.dataset.id,left=Math.max(0,boxCalc(id).left),n=num(need);
+  if(!need.trim()){o.innerHTML='<p class="soft">Программа вычтет остаток и покажет, сколько допечатать.</p>';return}
+  if(!Number.isInteger(n)||n<1){o.innerHTML='<p class="bad">Введите целое число больше нуля.</p>';return}
+  o.innerHTML=n<=left?`<p>Печатать не нужно. Остатка хватит, ещё останется <b class="num">${fmt(left-n)}</b>.</p>`
+   :`<p>Уже есть <b class="num">${fmt(left)}</b>, допечатать <b class="num">${fmt(n-left)}</b>.</p><button class="btn" data-do="work" data-id="${esc(id)}" data-qty="${n-left}">Записать печать</button>`;
+}
+const WORD={work:'Записать',in:'Привезли',use:'Израсходовали'};
+function log(list){
+  return `<ul class="log">${list.map(m=>{
+    let a,b='',more=[];
+    if(m.kind==='work'){a=esc(title(S.boxes[m.ref]));b=[m.print&&`<span class="p">напечатано ${fmt(N(m.print))}</span>`,m.make&&`<span class="m">сделано ${fmt(N(m.make))}</span>`,m.bad&&'брак '+fmt(N(m.bad))].filter(Boolean).join(', ')}
+    else{const t=S.mats[m.ref];a=WORD[m.kind]+': '+esc(t?.name||'удалённый расходник');b=fmt(N(m.qty))+' '+esc(t?.unit);if(m.box)more.push(title(S.boxes[m.box]));if(m.sum)more.push('сумма '+fmt(N(m.sum)))}
+    if(m.note)more.push(m.note);
+    return `<li><button data-do="edit-move" data-id="${esc(m.id)}"><b>${a}</b><strong>${b}</strong>${more.length?`<small>${esc(more.join(', '))}</small>`:''}</button></li>`}).join('')}</ul>`;
+}
+function drawMats(){
+  const ms=Object.entries(S.mats).sort((a,b)=>String(a[1].name).localeCompare(String(b[1].name),'ru'));
+  const mon=today().slice(0,7),spent=Object.values(S.moves).filter(m=>m.kind==='in'&&String(m.date).startsWith(mon)).reduce((s,m)=>s+N(m.sum),0);
+  $('page').innerHTML=`<div class="head"><div style="flex:1 1 220px"><h2>Расходники</h2><p class="soft">Куплено в этом месяце на <b class="num">${fmt(spent)}</b></p></div><button class="btn main" data-do="new-mat">Новый расходник</button></div>`+
+  (ms.map(([id,m])=>{const c=matCalc(id),k=esc(id);return `<div class="mat"><div><h3>${esc(m.name)}</h3><p class="soft">Привезли ${fmt(c.got)}, ушло ${fmt(c.used)}</p><div class="meter" aria-hidden="true"><i style="width:${c.got?Math.max(0,Math.min(100,c.left/c.got*100)):0}%"></i></div></div><strong class="num ${c.left<0?'bad':''}">${fmt(c.left)} ${esc(m.unit)}</strong><div class="row"><button class="btn" data-do="in" data-id="${k}">Привезли</button><button class="btn" data-do="use" data-id="${k}">Израсходовали</button><button class="link" data-do="edit-mat" data-id="${k}">Изменить</button></div></div>`}).join('')
+  ||'<p class="empty">Добавьте картон, краску, клей и всё, что тратится. Программа покажет, сколько осталось.</p>');
+}
+function drawJournal(){
+  const g={};for(const m of moves())(g[m.date]??=[]).push(m);
+  $('page').innerHTML='<h2>Журнал</h2><p class="soft">Все записи по дням. Нажмите на запись, чтобы исправить её.</p>'+
+  (Object.entries(g).sort((a,b)=>b[0].localeCompare(a[0])).map(([d,l])=>`<h3 class="day">${esc(day(d))}</h3>${log(l)}`).join('')||'<p class="empty">Записей пока нет.</p>');
+}
+
+/* Формы */
+const inp=(id,l,v,x='')=>`<label for="f-${id}">${l}<input id="f-${id}" name="${id}" autocomplete="off" value="${esc(v)}" ${x}></label>`;
+const opts=(o,v,t)=>Object.entries(o).map(([i,x])=>`<option value="${esc(i)}" ${i===v?'selected':''}>${esc(t(x))}</option>`).join('');
+const trio=v=>`<div class="two big"><div class="p">${inp('print','Напечатано',numv(v.print||''),'inputmode="numeric" placeholder="0"')}</div><div class="m">${inp('make','Сделано коробок',numv(v.make||''),'inputmode="numeric" placeholder="0"')}</div></div>`+inp('bad','Брак, если есть',numv(v.bad||''),'inputmode="numeric" placeholder="0"');
+const numv=v=>v==null||v===''?'':String(v).replace('.',',');
+// F = {kind, id (если правим), v: значения}
+function openForm(kind,id,v={}){
+  if((kind==='use'||kind==='in')&&!Object.keys(S.mats).length){say('Сначала добавьте расходник, например картон.');kind='mat'}
+  if(kind==='print'||kind==='make'){v=norm({...v,kind});kind='work'}
+  F={kind,id,v,auto:!id};
+  const isMove=kind in WORD,D='inputmode="decimal"';
+  const h=isMove?(id?'Исправить запись':{work:'Записать работу',in:'Привезли',use:'Израсходовали'}[kind]):kind==='box'?(id?'Изменить коробку':'Новая коробка'):(id?'Изменить расходник':'Новый расходник');
+  let s=`<h2 id="dlgh">${h}</h2>`;
+  if(kind==='box')s+=inp('firm','Фирма',v.firm,'placeholder="Например, Камрай…"')+inp('name','Название коробки',v.name,'placeholder="Например, большая…"')+inp('size','Размер, если нужен',v.size)+(id?'':trio(v));
+  if(kind==='mat')s+=inp('name','Название',v.name,'placeholder="Например, картон…"')+inp('unit','В чём считаем',v.unit,'placeholder="листов, кг, рулонов…"')+(id?'':inp('start','Сколько есть сейчас',v.start,D+' placeholder="0"'));
+  if(kind==='work')s+=`<p class="soft">${esc(title(S.boxes[v.ref]))}</p>`+trio(v);
+  if(kind==='in'||kind==='use')s+=`<label for="f-ref">Расходник<select id="f-ref" name="ref">${opts(S.mats,v.ref,x=>x.name+', '+x.unit)}</select></label>`+inp('qty','Количество',numv(v.qty),D);
+  if(kind==='in')s+=inp('sum','Сумма, если нужна',numv(v.sum),D);
+  if(kind==='use')s+=`<label for="f-box">На какую коробку<select id="f-box" name="box"><option value="">Не указывать</option>${opts(S.boxes,v.box,title)}</select></label>`;
+  if(isMove)s+=inp('date','Дата',v.date||today(),'type="date"')+inp('note','Заметка',v.note);
+  if(isMove||kind==='box'&&!id)s+='<p id="sum" aria-live="polite"></p>';
+  s+=`<p id="err" role="alert" hidden></p><div class="end"><button type="submit" class="btn main">${id?'Сохранить':isMove?'Записать':'Добавить'}</button><button type="button" class="btn" data-do="close">Отмена</button></div>`;
+  if(id)s+=`<button type="button" class="link bad" data-do="delete">${isMove?'Удалить запись':kind==='box'?'Удалить коробку и её записи':'Удалить расходник и его записи'}</button>`;
+  $('form').innerHTML=s;if(!$('dlg').open)$('dlg').showModal();
+  if(matchMedia('(pointer:fine)').matches)$('form').querySelector('input')?.focus();
+  preview();
+}
+const val=()=>Object.fromEntries(new FormData($('form')));
+function preview(){
+  const o=$('sum');if(!o||!F)return;const v={...F.v,...val()},q=num(v.qty)||0,k=F.kind;let was,now,u='';
+  if(k==='work'||k==='box'){const n=f=>num(v[f]||0)||0;was=k==='box'?0:boxCalc(v.ref,F.id).left;now=was+n('print')-n('make')-n('bad')}
+  else{was=matCalc(v.ref,F.id).left;now=Math.round((was+(k==='in'?q:-q))*100)/100;u=' '+(S.mats[v.ref]?.unit||'')}
+  o.textContent=(k==='box'?'':`Было ${fmt(was)}${u}. `)+`Останется ${fmt(now)}${u}.`+(now<0?' Это меньше нуля: проверьте количество.':'');
+  o.classList.toggle('bad',now<0);
+}
+const fail=(m,f)=>{$('err').textContent=m;$('err').hidden=false;const e=$('f-'+f);e?.setAttribute('aria-invalid','true');e?.focus()};
+async function submit(e){
+  e.preventDefault();const {kind,id}=F,raw=val();
+  const three=()=>{const o={};for(const f of ['print','make','bad']){const n=get(f,true);if(n===null)return null;o[f]=n}return o};
+  $('form').querySelectorAll('[aria-invalid]').forEach(x=>x.removeAttribute('aria-invalid'));$('err').hidden=true;
+  const get=(f,whole,must)=>{const t=(raw[f]||'').trim();if(!t&&!must)return 0;const n=num(t);if(isNaN(n)||(whole&&!Number.isInteger(n))||(must&&n<=0)){fail(whole?'Введите целое число без букв.':'Введите число больше нуля.',f);return null}return n};
+  const jobs=[],nid=id||newId();let c,d;
+  if(kind==='box'||kind==='mat'){
+    c=kind==='box'?'boxes':'mats';const first=kind==='box'?'firm':'name';
+    if(!raw[first].trim())return fail(kind==='box'?'Напишите название фирмы.':'Напишите название.',first);
+    if(kind==='mat'&&!raw.unit.trim())return fail('Напишите, в чём считаем: листы, кг, рулоны.','unit');
+    const st=id?0:kind==='box'?three():get('start');if(st===null)return;
+    d=kind==='box'?{firm:raw.firm.trim(),name:raw.name.trim(),size:raw.size.trim()}:{name:raw.name.trim(),unit:raw.unit.trim()};
+    if(id&&S[c][id]?.sample)d.sample=true;
+    jobs.push([c,nid,d]);
+    if(kind==='box'?st&&(st.print||st.make||st.bad):st)jobs.push(['moves',newId(),{...(kind==='box'?{kind:'work',...st}:{kind:'in',qty:st,note:'Остаток на начало'}),ref:nid,date:today(),at:Date.now()}]);
+  }else{
+    c='moves';const w=kind==='work'?three():{qty:get('qty',false,true)};if(!w||w.qty===null)return;
+    if(kind==='work'&&!w.print&&!w.make&&!w.bad)return fail('Напишите, сколько напечатано или сколько сделано.','print');
+    const sum=kind==='in'?get('sum',false):0;if(sum===null)return;
+    if(!raw.date)return fail('Выберите дату.','date');
+    d={kind,ref:raw.ref||F.v.ref,...w,date:F.auto&&!F.dated?today():raw.date,at:F.v.at||Date.now()};
+    if(sum)d.sum=sum;if(raw.box)d.box=raw.box;if(raw.note.trim())d.note=raw.note.trim();
+    if(id&&S.moves[id]?.sample)d.sample=true;
+    jobs.push([c,nid,d]);
+  }
+  const old=id?S[c][id]:null,b=$('form').querySelector('[type=submit]');b.disabled=true;
+  try{
+    for(const j of jobs)await put(...j);
+    F=null;$('dlg').close();
+    if(kind==='box'&&!id)location.hash='box-'+nid;
+    if(kind==='work')need='';
+    draw();
+    say(id?'Сохранено.':kind==='box'?'Коробка добавлена.':kind==='mat'?'Расходник добавлен.':'Записано.',c==='moves'?()=>old?put(c,nid,old):del(c,nid):null);
+  }catch(x){b.disabled=false;fail(why(x))}
+}
+function ask(h,text,label,fn){
+  F=null;$('form').innerHTML=`<h2 id="dlgh">${h}</h2><p>${esc(text)}</p><p id="err" role="alert" hidden></p><div class="end"><button type="button" class="btn" data-do="close">Отмена</button><button type="button" class="btn bad" id="yes">${label}</button></div>`;
+  if(!$('dlg').open)$('dlg').showModal();
+  $('yes').onclick=async()=>{$('yes').disabled=true;try{await fn();$('dlg').close();draw()}catch(x){$('yes').disabled=false;fail(why(x))}};
+}
+async function wipe(kind,id){
+  const c=kind==='box'?'boxes':'mats';
+  for(const [i,m] of Object.entries(S.moves)){
+    if(m.ref===id)await del('moves',i);
+    else if(kind==='box'&&m.box===id){const {box,...rest}=m;await put('moves',i,rest)}
+  }
+  await del(c,id);
+}
+async function remove(){
+  const {kind,id}=F;
+  if(kind in WORD){const old=S.moves[id];try{await del('moves',id);F=null;$('dlg').close();say('Запись удалена.',()=>put('moves',id,old))}catch(x){fail(why(x))}return}
+  const n=Object.values(S.moves).filter(m=>m.ref===id).length;
+  ask('Удалить?',(kind==='box'?title(S.boxes[id]):S.mats[id].name)+'. Вместе с ней удалятся записи: '+n+'. Вернуть их не получится.','Удалить',async()=>{await wipe(kind,id);location.hash=kind==='box'?'boxes':'materials'});
+}
+function clearSamples(){
+  ask('Убрать примеры?','Удалятся примерные коробки и расходники и все записи по ним. Ваши коробки останутся.','Убрать примеры',async()=>{
+    for(const i of Object.keys(S.boxes))if(S.boxes[i].sample)await wipe('box',i);
+    for(const i of Object.keys(S.mats))if(S.mats[i].sample)await wipe('mat',i);
+    for(const i of Object.keys(S.moves))if(S.moves[i].sample)await del('moves',i);
+    location.hash='boxes'});
+}
+function say(t,undo){
+  clearTimeout(timer);const o=$('toast');o.textContent=t;
+  if(undo){const b=document.createElement('button');b.textContent='Отменить';b.onclick=async()=>{o.hidden=true;try{await undo()}catch(x){say(why(x))}};o.append(b)}
+  o.hidden=false;timer=setTimeout(()=>o.hidden=true,6000);
+}
+let trouble='';
+function note(){
+  const any=Object.values(S.boxes).some(b=>b.sample)||Object.values(S.mats).some(b=>b.sample)||Object.values(S.moves).some(b=>b.sample);
+  const t=[trouble,ready&&any?'Сейчас показаны примеры.':''].filter(Boolean).join(' ');
+  $('note').hidden=!t;$('note').innerHTML=t?`<span>${esc(t)}</span>${ready&&any?'<button class="link" data-do="clear">Убрать примеры</button>':''}`:'';
+}
+const draw0=draw;draw=function(){draw0();note()};
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-do]');if(!b)return;const {id,box,qty}=b.dataset;
+  ({'new-box':()=>openForm('box'),'new-mat':()=>openForm('mat'),'edit-box':()=>openForm('box',id,S.boxes[id]),'edit-mat':()=>openForm('mat',id,S.mats[id]),
+  'edit-move':()=>openForm(S.moves[id].kind,id,S.moves[id]),work:()=>openForm('work',null,{ref:id,print:qty}),in:()=>openForm('in',null,{ref:id}),
+  use:()=>openForm('use',null,{ref:id,box}),close:()=>$('dlg').close(),delete:remove,clear:clearSamples})[b.dataset.do]?.();
+});
+$('form').addEventListener('submit',e=>F?submit(e):e.preventDefault());
+$('form').addEventListener('input',e=>{if(e.target.name==='date'&&F)F.dated=true;preview();keep()});
+$('dlg').addEventListener('close',()=>{F=null});
+document.addEventListener('input',e=>{if(e.target.id==='need'){need=e.target.value;calcNeed()}if(e.target.id==='find')draw()});
+addEventListener('hashchange',()=>{need='';draw();scrollTo(0,0)});
+function keep(){window.claude?.hot?.snapshot?.(()=>({need,form:F&&$('dlg').open?{kind:F.kind,id:F.id,v:{...F.v,...val()},dated:F.dated}:null}))}
+
+async function boot(saved){
+  draw();
+  if(window.claude?.use){
+    const slow=setTimeout(()=>{trouble='База долго не отвечает. Проверьте интернет.';draw()},10000);
+    try{db=await claude.use('db')}catch{db=null}
+    if(db){
+      const got=new Set();
+      const back=()=>{
+        if(!saved?.form)return;const f=saved.form;need=saved.need||'';saved=null;
+        if(f.id&&!S[f.kind==='box'?'boxes':f.kind==='mat'?'mats':'moves'][f.id])return;
+        openForm(f.kind,f.id,f.v);F.dated=f.dated;
+      };
+      for(const c of ['boxes','mats','moves'])db.collection(c).onSnapshot(s=>{
+        S[c]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));
+        if(!s.metadata.fromCache)got.add(c);
+        if(got.size===3&&!ready){ready=true;clearTimeout(slow);trouble='';draw();back()}
+        else if(ready)draw();
+      },()=>{clearTimeout(slow);trouble='Связь с базой пропала. Обновите страницу.';draw()});
+      return;
+    }
+    clearTimeout(slow);trouble='Общая база недоступна: войдите в Claude. Пока записи хранятся только в этом браузере.';
+  }else trouble='Записи хранятся только в этом браузере.';
+  try{S=JSON.parse(localStorage.getItem(KEY))||SAMPLE}catch{S=SAMPLE}
+  ready=true;draw();
+}
+if(window.claude?.hot?.ready)claude.hot.ready(boot);else boot(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
