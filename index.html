@@ -160,26 +160,66 @@ const day=s=>{const [y,m,d]=String(s).split('-').map(Number);const t=new Date(y,
 const N=x=>Number(x)||0;
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 
-// Примеры только для просмотра без общей базы
-const SAMPLE={boxes:{b1:{firm:'Камрай',name:'Коробка большая',size:'40×30×20 см'},b2:{firm:'Ак-Нан',name:'Под торт',size:'30×30×15 см'},b3:{firm:'Обувь Сити',name:'Обувная',size:'33×20×12 см'}},
-mats:{m1:{name:'Картон',unit:'листов'},m2:{name:'Краска чёрная',unit:'кг'},m3:{name:'Клей',unit:'кг'}},
-moves:{s0:{kind:'work',ref:'b1',print:3000,make:2940,bad:60,date:'2026-11-17',at:0},s2:{kind:'in',ref:'m1',qty:12000,sum:96000,date:'2026-12-02',at:2},s3:{kind:'in',ref:'m2',qty:40,sum:18000,date:'2026-12-02',at:3},s4:{kind:'in',ref:'m3',qty:60,sum:9000,date:'2026-12-02',at:4},s5:{kind:'work',ref:'b1',print:5000,make:3600,bad:120,date:'2026-12-12',at:5},s6:{kind:'use',ref:'m1',qty:5000,box:'b1',date:'2026-12-12',at:6},s7:{kind:'use',ref:'m2',qty:6.5,box:'b1',date:'2026-12-12',at:7},s9:{kind:'use',ref:'m3',qty:14,box:'b1',date:'2026-12-12',at:9},s10:{kind:'work',ref:'b2',print:2000,make:1975,bad:25,date:'2026-12-21',at:10},s11:{kind:'use',ref:'m1',qty:2000,box:'b2',date:'2026-12-21',at:11},s13:{kind:'work',ref:'b3',print:4000,make:1500,bad:40,date:'2026-12-28',at:13},s14:{kind:'use',ref:'m1',qty:4000,box:'b3',date:'2026-12-28',at:14}}};
-for(const c in SAMPLE)for(const i in SAMPLE[c])SAMPLE[c][i].sample=true;
+let S={boxes:{},mats:{},moves:{}},ready=false,need='',F=null,timer;
 
-let S={boxes:{},mats:{},moves:{}},db=null,ready=false,need='',F=null,timer;
-const KEY='korobki-v1';
+/* Общая база. Приложение открывают и с GitHub Pages, и с самого сервера */
+const API=/\.github\.io$/.test(location.hostname)?'https://boxcount.higgsfield.app':'';
+const CACHE='boxcount-shared-v1',OLD='korobki-v1',MOVED='boxcount-moved-v1',EVERY=10000;
+let rev=0,trouble='',turn=0,busy=0,waiting;
+const keepCopy=()=>{try{localStorage.setItem(CACHE,JSON.stringify({rev,S}))}catch{}};
+async function call(path,body){
+  const stop=new AbortController(),t=setTimeout(()=>stop.abort(),20000);
+  try{
+    const a=await fetch(API+path,{cache:'no-store',signal:stop.signal,...(body&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})});
+    if(!a.ok)throw Object.assign(new Error('http '+a.status),{status:a.status});
+    return await a.json();
+  }finally{clearTimeout(t)}
+}
+const apply=ops=>{for(const [c,id,d] of ops)if(d)S[c][id]=d;else delete S[c][id]};
+// Ответ, запрошенный до нашей записи, может быть старым: turn его отбрасывает
+async function pull(){
+  clearTimeout(waiting);
+  if(!busy){
+    const my=++turn;
+    try{
+      const a=await call('/api/state?since='+rev);
+      if(my!==turn)return;
+      const fresh=!ready||a.full||a.docs.length||trouble;
+      if(a.full)S={boxes:{},mats:{},moves:{}};
+      apply(a.docs);rev=a.rev;ready=true;trouble='';
+      if(fresh){keepCopy();draw();preview()}
+    }catch{
+      if(my!==turn)return;
+      const t=ready?'Нет связи. Показаны последние загруженные записи.':'Не удаётся загрузить записи. Проверьте интернет.';
+      if(t!==trouble){trouble=t;draw()}
+    }
+  }
+  clearTimeout(waiting);if(!document.hidden)waiting=setTimeout(pull,EVERY);
+}
+// Пачка сохраняется целиком или не сохраняется совсем
+async function commit(ops,onlyNew){
+  busy++;turn++;
+  try{await call('/api/save',{ops,onlyNew});if(!onlyNew)apply(ops)}finally{busy--;turn++;pull()}
+  keepCopy();draw();
+}
+const put=(c,id,data)=>commit([[c,id,data]]),del=(c,id)=>commit([[c,id,null]]);
+const why=e=>e?.status===400||e?.status===413?'Не сохранилось: слишком длинный текст или слишком большое число.':'Не сохранилось. Проверьте интернет и попробуйте ещё раз.';
 
-/* Хранение */
-const saveLocal=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch{return false}};
-async function put(c,id,data){
-  if(db)await db.doc(c+'/'+id).set(data);
-  else{S[c][id]=data;if(!saveLocal())say('Браузер не даёт сохранять данные. Записи пропадут после закрытия.');draw()}
+/* Записи, сделанные на этом телефоне до общей базы */
+function oldOps(){
+  let o,done;try{o=JSON.parse(localStorage.getItem(OLD));done=localStorage.getItem(MOVED)}catch{}
+  if(!o||done)return [];
+  const mine=Object.entries(o.moves||{}).filter(([,m])=>!m.sample),used=new Set(mine.flatMap(([,m])=>[m.ref,m.box]));
+  const strip=({sample,...d})=>d,own=c=>Object.entries(o[c]||{}).filter(([i,d])=>!d.sample||used.has(i)).map(([i,d])=>[c,i,strip(d)]);
+  return [...own('boxes'),...own('mats'),...mine.map(([i,m])=>['moves',i,strip(m)])];
 }
-async function del(c,id){
-  if(db)await db.doc(c+'/'+id).delete();
-  else{delete S[c][id];saveLocal();draw()}
+function moveOld(){
+  const ops=oldOps(),n=ops.filter(o=>o[0]==='moves').length,b=ops.filter(o=>o[0]==='boxes').length;
+  ask('Перенести записи?',`С этого телефона в общую базу перейдут коробки: ${b}, записи: ${n}. Их увидят все.`,'Перенести',async()=>{
+    for(let i=0;i<ops.length;i+=300)await commit(ops.slice(i,i+300),true);
+    try{localStorage.setItem(MOVED,'1')}catch{}
+    say('Записи перенесены.')},true);
 }
-const why=e=>e?.code==='invalid_argument'?'Нет права записывать. Попросите владельца дать доступ «Редактор».':e?.code==='quota_exceeded'?'База заполнена. Удалите старые записи.':'Не сохранилось. Проверьте интернет и попробуйте ещё раз.';
 
 /* Расчёты */
 // Старые записи «print» и «make» читаются как общая запись «work»
@@ -315,7 +355,6 @@ async function submit(e){
     if(kind==='mat'&&!raw.unit.trim())return fail('Напишите, в чём считаем: листы, кг, рулоны.','unit');
     const st=id?0:kind==='box'?three():get('start');if(st===null)return;
     d=kind==='box'?{firm:raw.firm.trim(),name:raw.name.trim(),size:raw.size.trim()}:{name:raw.name.trim(),unit:raw.unit.trim()};
-    if(id&&S[c][id]?.sample)d.sample=true;
     jobs.push([c,nid,d]);
     if(kind==='box'?st&&(st.print||st.make||st.bad):st)jobs.push(['moves',newId(),{...(kind==='box'?{kind:'work',...st}:{kind:'in',qty:st,note:'Остаток на начало'}),ref:nid,date:today(),at:Date.now()}]);
   }else{
@@ -325,12 +364,11 @@ async function submit(e){
     if(!raw.date)return fail('Выберите дату.','date');
     d={kind,ref:raw.ref||F.v.ref,...w,date:F.auto&&!F.dated?today():raw.date,at:F.v.at||Date.now()};
     if(sum)d.sum=sum;if(raw.box)d.box=raw.box;if(raw.note.trim())d.note=raw.note.trim();
-    if(id&&S.moves[id]?.sample)d.sample=true;
     jobs.push([c,nid,d]);
   }
   const old=id?S[c][id]:null,b=$('form').querySelector('[type=submit]');b.disabled=true;
   try{
-    for(const j of jobs)await put(...j);
+    await commit(jobs);
     F=null;$('dlg').close();
     if(kind==='box'&&!id)location.hash='box-'+nid;
     if(kind==='work')need='';
@@ -338,42 +376,34 @@ async function submit(e){
     say(id?'Сохранено.':kind==='box'?'Коробка добавлена.':kind==='mat'?'Расходник добавлен.':'Записано.',c==='moves'?()=>old?put(c,nid,old):del(c,nid):null);
   }catch(x){b.disabled=false;fail(why(x))}
 }
-function ask(h,text,label,fn){
-  F=null;$('form').innerHTML=`<h2 id="dlgh">${h}</h2><p>${esc(text)}</p><p id="err" role="alert" hidden></p><div class="end"><button type="button" class="btn" data-do="close">Отмена</button><button type="button" class="btn bad" id="yes">${label}</button></div>`;
+function ask(h,text,label,fn,good){
+  F=null;$('form').innerHTML=`<h2 id="dlgh">${h}</h2><p>${esc(text)}</p><p id="err" role="alert" hidden></p><div class="end"><button type="button" class="btn" data-do="close">Отмена</button><button type="button" class="btn ${good?'main':'bad'}" id="yes">${label}</button></div>`;
   if(!$('dlg').open)$('dlg').showModal();
   $('yes').onclick=async()=>{$('yes').disabled=true;try{await fn();$('dlg').close();draw()}catch(x){$('yes').disabled=false;fail(why(x))}};
 }
 async function wipe(kind,id){
-  const c=kind==='box'?'boxes':'mats';
+  const ops=[[kind==='box'?'boxes':'mats',id,null]];
   for(const [i,m] of Object.entries(S.moves)){
-    if(m.ref===id)await del('moves',i);
-    else if(kind==='box'&&m.box===id){const {box,...rest}=m;await put('moves',i,rest)}
+    if(m.ref===id)ops.push(['moves',i,null]);
+    else if(kind==='box'&&m.box===id){const {box,...rest}=m;ops.push(['moves',i,rest])}
   }
-  await del(c,id);
+  for(let i=ops.length;i>0;i-=900)await commit(ops.slice(Math.max(0,i-900),i));
 }
 async function remove(){
   const {kind,id}=F;
-  if(kind in WORD){const old=S.moves[id];try{await del('moves',id);F=null;$('dlg').close();say('Запись удалена.',()=>put('moves',id,old))}catch(x){fail(why(x))}return}
+  if(kind in WORD){const old=S.moves[id];try{await del('moves',id);F=null;$('dlg').close();say('Запись удалена.',old&&(()=>put('moves',id,old)))}catch(x){fail(why(x))}return}
   const n=Object.values(S.moves).filter(m=>m.ref===id).length;
   ask('Удалить?',(kind==='box'?title(S.boxes[id]):S.mats[id].name)+'. Вместе с ней удалятся записи: '+n+'. Вернуть их не получится.','Удалить',async()=>{await wipe(kind,id);location.hash=kind==='box'?'boxes':'materials'});
-}
-function clearSamples(){
-  ask('Убрать примеры?','Удалятся примерные коробки и расходники и все записи по ним. Ваши коробки останутся.','Убрать примеры',async()=>{
-    for(const i of Object.keys(S.boxes))if(S.boxes[i].sample)await wipe('box',i);
-    for(const i of Object.keys(S.mats))if(S.mats[i].sample)await wipe('mat',i);
-    for(const i of Object.keys(S.moves))if(S.moves[i].sample)await del('moves',i);
-    location.hash='boxes'});
 }
 function say(t,undo){
   clearTimeout(timer);const o=$('toast');o.textContent=t;
   if(undo){const b=document.createElement('button');b.textContent='Отменить';b.onclick=async()=>{o.hidden=true;try{await undo()}catch(x){say(why(x))}};o.append(b)}
   o.hidden=false;timer=setTimeout(()=>o.hidden=true,6000);
 }
-let trouble='';
 function note(){
-  const any=Object.values(S.boxes).some(b=>b.sample)||Object.values(S.mats).some(b=>b.sample)||Object.values(S.moves).some(b=>b.sample);
-  const t=[trouble,ready&&any?'Сейчас показаны примеры.':''].filter(Boolean).join(' ');
-  $('note').hidden=!t;$('note').innerHTML=t?`<span>${esc(t)}</span>${ready&&any?'<button class="link" data-do="clear">Убрать примеры</button>':''}`:'';
+  const old=ready&&!trouble&&oldOps().length;
+  const t=trouble||(old?'На этом телефоне есть записи, которых нет в общей базе.':'');
+  $('note').hidden=!t;$('note').innerHTML=t?`<span>${esc(t)}</span>${old?'<button class="link" data-do="move">Перенести</button>':''}`:'';
 }
 const draw0=draw;draw=function(){draw0();note()};
 
@@ -381,41 +411,17 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-do]');if(!b)return;const {id,box,qty}=b.dataset;
   ({'new-box':()=>openForm('box'),'new-mat':()=>openForm('mat'),'edit-box':()=>openForm('box',id,S.boxes[id]),'edit-mat':()=>openForm('mat',id,S.mats[id]),
   'edit-move':()=>openForm(S.moves[id].kind,id,S.moves[id]),work:()=>openForm('work',null,{ref:id,print:qty}),in:()=>openForm('in',null,{ref:id}),
-  use:()=>openForm('use',null,{ref:id,box}),close:()=>$('dlg').close(),delete:remove,clear:clearSamples})[b.dataset.do]?.();
+  use:()=>openForm('use',null,{ref:id,box}),close:()=>$('dlg').close(),delete:remove,move:moveOld})[b.dataset.do]?.();
 });
 $('form').addEventListener('submit',e=>F?submit(e):e.preventDefault());
-$('form').addEventListener('input',e=>{if(e.target.name==='date'&&F)F.dated=true;preview();keep()});
+$('form').addEventListener('input',e=>{if(e.target.name==='date'&&F)F.dated=true;preview()});
 $('dlg').addEventListener('close',()=>{F=null});
 document.addEventListener('input',e=>{if(e.target.id==='need'){need=e.target.value;calcNeed()}if(e.target.id==='find')draw()});
 addEventListener('hashchange',()=>{need='';draw();scrollTo(0,0)});
-function keep(){window.claude?.hot?.snapshot?.(()=>({need,form:F&&$('dlg').open?{kind:F.kind,id:F.id,v:{...F.v,...val()},dated:F.dated}:null}))}
-
-async function boot(saved){
-  draw();
-  if(window.claude?.use){
-    const slow=setTimeout(()=>{trouble='База долго не отвечает. Проверьте интернет.';draw()},10000);
-    try{db=await claude.use('db')}catch{db=null}
-    if(db){
-      const got=new Set();
-      const back=()=>{
-        if(!saved?.form)return;const f=saved.form;need=saved.need||'';saved=null;
-        if(f.id&&!S[f.kind==='box'?'boxes':f.kind==='mat'?'mats':'moves'][f.id])return;
-        openForm(f.kind,f.id,f.v);F.dated=f.dated;
-      };
-      for(const c of ['boxes','mats','moves'])db.collection(c).onSnapshot(s=>{
-        S[c]=Object.fromEntries(s.docs.map(d=>[d.id,d.data()]));
-        if(!s.metadata.fromCache)got.add(c);
-        if(got.size===3&&!ready){ready=true;clearTimeout(slow);trouble='';draw();back()}
-        else if(ready)draw();
-      },()=>{clearTimeout(slow);trouble='Связь с базой пропала. Обновите страницу.';draw()});
-      return;
-    }
-    clearTimeout(slow);trouble='Общая база недоступна: войдите в Claude. Пока записи хранятся только в этом браузере.';
-  }else trouble='Записи хранятся только в этом браузере.';
-  try{S=JSON.parse(localStorage.getItem(KEY))||SAMPLE}catch{S=SAMPLE}
-  ready=true;draw();
-}
-if(window.claude?.hot?.ready)claude.hot.ready(boot);else boot(window.claude?.hot?.data);
+try{const a=JSON.parse(localStorage.getItem(CACHE));if(a?.S?.moves){S=a.S;rev=a.rev;ready=true}}catch{}
+draw();pull();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
+for(const e of ['online','pageshow'])addEventListener(e,()=>pull());
 }
 </script>
 </body>
