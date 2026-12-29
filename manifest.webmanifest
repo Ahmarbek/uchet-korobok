@@ -1,6 +1,6 @@
 {
- "name": "Учёт коробок",
- "short_name": "Коробки",
+ "name": "BoxCount",
+ "short_name": "BoxCount",
  "lang": "ru",
  "id": "./",
  "start_url": "./",
